@@ -42,7 +42,7 @@ Progress is measured by these steps: prepared image, boot, guest rendering, real
 - Restored limited-event gear, based on evidence of the original event, redemption and shop behavior.
 - Higher frame rates and resolutions on PC.
 
-The entitlement unlock is implemented and not yet verified in the game. Online play works in part: the host's PC runs the server and relays the game's traffic, so players meet in the same Open Course lobby; a full round together is not tested yet. Event gear is not implemented.
+The entitlement unlock works for add-on outfits, which show in Customize Character with a DLC badge; add-on courses, clubs, balls, carts and caddies are not checked yet. Online play works in part: the host's PC runs the server and relays the game's traffic, so players meet in the same Open Course lobby; a full round together is not tested yet. Event gear is not implemented.
 
 ## What you need
 
