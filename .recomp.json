@@ -1,0 +1,15 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Everybody's Golf",
+  "wikidata": "Q30607545",
+  "system": "PS4",
+  "type": "recomp",
+  "original": { "region": "USA", "revision": "1.17", "serial": "CUSA04687" },
+  "project": "Everybody's Golf PS4 PC Port",
+  "status": "released",
+  "targets": ["Windows"],
+  "toolchain": "resogun-recomp",
+  "approach": "Original x86-64 code run natively on a PS4 HLE runtime with a Vulkan renderer",
+  "maintainers": [{ "name": "finalpantasy", "link": "https://github.com/finalpantasy" }],
+  "notes": "Full 9-hole rounds play start to finish. 60 FPS, HD texture packs, trophies, DLC outfits, and online play by invite code through a community server. Next: add-on courses and gear, online play between homes, limited-event gear."
+}
