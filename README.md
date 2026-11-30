@@ -144,5 +144,6 @@ Licensed under the GNU General Public License, version 2, the same license as th
 - [resogun-recomp](https://github.com/rcostanza/resogun-recomp) by rcostanza: the runtime this port is forked from.
 - driveclub-recomp: a reference for the same approach.
 - shadPS4: a reference for PS4 system behavior.
+- v0.1.0 to v0.1.2 included fixes from danilenko22's golf_fix_pro shadPS4 build (GPL-2.0-or-later); they were rewritten from scratch in v0.1.3.
 
 This is an unofficial project and is not affiliated with Sony or the game's developers.
