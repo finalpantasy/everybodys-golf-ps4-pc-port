@@ -79,6 +79,7 @@ Settings, saves, logs and the prepared game stay in `data\` inside the install f
 The launcher also has:
 
 - Display: window mode, output resolution, render resolution, 60 FPS mode, SMAA, FSR 1 sharpening, vsync and HDR.
+- Low graphics: one switch on the Display tab (also in F10, and `--low-graphics 1`) for weak PCs. It draws the scene at 720 lines and scales it to the window, keeps 60 FPS, and turns off SMAA, the HD texture pack, extra texture filtering and frame generation. Turn it off and your own settings come back.
 - Saves: several saves, each with its own golfer and progress. Make a new one, copy, rename, back up to `data\backups`, or move one to the Recycle Bin.
 - HD textures: tick "Collect textures while playing", play a while, then build an upscaled pack with Real-ESRGAN (2x or 4x, bundled) and turn it on. The pack is made from your own copy and stays on your PC.
 - Trophies: every trophy of the selected save, with its grade and the time it was earned.
