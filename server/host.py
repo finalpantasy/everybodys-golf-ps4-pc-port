@@ -2,11 +2,13 @@
 
     python -I host.py --eboot PATH --libcrypto PATH --state DIR --port N [--bind ADDR] [--local-lobbies]
     python -I host.py --online [--auto] [--port N] [--name NAME] [--no-port-mapping]
+    python -I host.py --dedicated --public NAME [--max-players N] [--public-address IP] [--relay URL] ...
 
 --online hosts multiplayer for friends: it listens on every adapter, turns on lobbies, keeps a
 room key in <state>/room-key.txt, writes the invite codes to <state>/online.txt, answers LAN
 discovery and asks the router to open the port. --auto finds the game, libcrypto and state
 folder of an installed release (this file in tools/server), so a PC can host without playing.
+The public list, volunteer servers and the relay are in hosting.py.
 """
 import argparse
 import hashlib
@@ -34,6 +36,7 @@ from golf_server import GolfHandler, GolfServer, LOOPBACK, MAX_EULA_TEXT_BYTES, 
 from make_daily_score_block import build_score_block  # noqa: E402
 from make_discovery_fixture import build_fixture  # noqa: E402
 from online import OnlineHost, load_room_key  # noqa: E402
+import hosting  # noqa: E402
 
 # Bump when the fixture set below changes, so older caches are rebuilt.
 FIXTURE_VERSION = 2
@@ -165,7 +168,9 @@ def main(argv=None) -> int:
                         help="Qualifier pass line against par (default +3; Hardcore: -3)")
     parser.add_argument("--cup-holes", type=int, metavar="N", help="Test cup rounds of N holes (3 or more)")
     parser.add_argument("--cup-course", type=int, metavar="N", help="Play the cups on course N (1 Eagle City ...)")
+    hosting.add_arguments(parser)
     args = parser.parse_args(argv)
+    hosting.check_arguments(parser, args)
     try:
         if args.auto:
             installed_paths(args)
@@ -183,7 +188,7 @@ def main(argv=None) -> int:
     for name in ("SIGTERM", "SIGBREAK"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), stop)
-    host = None
+    host = extras = None
     try:
         args.state.mkdir(parents=True, exist_ok=True)
         fixtures = ensure_fixtures(args.eboot, args.libcrypto, args.state)
@@ -200,6 +205,7 @@ def main(argv=None) -> int:
             name = "".join(c for c in args.name if c.isascii() and c.isprintable())[:32] or "Golf server"
             host = OnlineHost(args.state, server.server_port, room_key, name,
                               open_port=not args.no_port_mapping, web_lookup=not args.no_web_lookup)
+            extras = hosting.Extras(args, server, host)
     except sqlite3.Error as error:
         print(f"error: {args.state / 'scores.db'}: {error}", file=sys.stderr, flush=True)
         return 1
@@ -211,6 +217,8 @@ def main(argv=None) -> int:
             print(f"ready {bind}:{server.server_port}", flush=True)
             if host is not None:
                 host.start()
+            if extras is not None:
+                extras.start()
             if args.stop_file is not None:
                 args.stop_file.unlink(missing_ok=True)
 
@@ -223,6 +231,8 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if extras is not None:
+            extras.close()
         if host is not None:
             host.close()
     return 0

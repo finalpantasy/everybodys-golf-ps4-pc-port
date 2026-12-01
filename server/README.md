@@ -61,6 +61,32 @@ network. `--stop-file PATH` stops it cleanly (closing the router port)
 when the file appears; `--auto` finds the game, libcrypto and `data\server`
 of an installed release, as `tools\server\host-online.cmd` uses.
 
+### Public list, volunteer servers and the relay (`hosting.py`)
+
+- `--public NAME` posts the game to the public lobby list (`lobby_board.py`:
+  signed Nostr events, kind 30765, tag `everybodys-golf-pc-lobby`, on four
+  free relays). It lists only a reachable game: the router opened the port
+  and said a public address, `--public-address` names one, or the relay is
+  connected. The listing expires 3 minutes after each renewal (every 60 s);
+  stopping posts a "closed" replacement and a NIP-09 deletion. `online.txt`
+  gets `public=listed on N of 4 public lobby servers` or `public=not listed: <why>`.
+- `--dedicated` is `--online` for a PC with no game on it; the listing says
+  it is a server. `--max-players N` answers 503 to a new address when N
+  addresses sent a request in the last 3 minutes.
+- `--relay URL` keeps a host connection to the relay (`relay/`,
+  `relay_tunnel.py`) and writes `relay=<code> on|off`. A relay code's address
+  is in 240.0.0.0/4. The tunnel connects each relay joiner to this server from
+  its own loopback address (127.77.x.y), so players stay apart. Joiners run
+  `relay_tunnel.py join --relay URL --code CODE` and point the game at
+  `127.0.0.1:48764`.
+- `invite=` names the code to hand out: the internet code when the port is
+  reachable, else the relay code. The launcher shows it.
+
+Tests: `test_lobby_board.py` (the official BIP-340 vectors in
+`test_data/bip340-vectors.csv`, event ids, list filtering, a fake relay),
+`test_relay_tunnel.py` (framing, codes, and the tunnel through `wrangler dev`
+when `relay/node_modules` exists) and `test_hosting.py`.
+
 Scores are stored per online name. Loopback clients that send
 `X-Golf-Online-Id` can use separate names on the same address. The header
 must match the name in login and score registration requests. Clients

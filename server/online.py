@@ -74,6 +74,9 @@ class OnlineHost:
         self.discovery = discovery
         self.discovery_port = discovery_port
         self.sock: socket.socket | None = None
+        # More key=value lines for online.txt (hosting.py: public=, relay=, invite=).
+        self.extra: dict[str, str] = {}
+        self.more = None
         self.write_status()
 
     def code(self, address: str) -> str:
@@ -95,6 +98,10 @@ class OnlineHost:
                 lines.append(f"internet={opener.public_ip} {self.code(opener.public_ip)}")
             lines.append(f"portmap={opener.mapping.method or 'none'}")
             lines.append(f"note={opener.mapping.note}")
+        extra = dict(self.extra)
+        if self.more is not None:
+            extra.update(self.more())
+        lines += [f"{key}={value}" for key, value in extra.items()]
         return lines
 
     def write_status(self):
@@ -105,7 +112,7 @@ class OnlineHost:
             temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
             os.replace(temporary, path)
         for line in lines:
-            if line.startswith(("lan=", "vpn=", "internet=", "note=")):
+            if line.startswith(("lan=", "vpn=", "internet=", "note=", "public=", "relay=", "invite=")):
                 print(f"online {line}", flush=True)
 
     def start(self):
