@@ -22,7 +22,7 @@ What works:
 - 60 FPS in free roam, at the tee and during shots (the game's own PS4 Pro frame rate mode, held on in every scene; `frame_rate_priority=0` in settings.ini turns it off).
 - Texture packs: dump the game's textures, upscale them, and the port draws the upscaled copies instead ([docs/texture-packs.md](docs/texture-packs.md)). Packs are made from your own copy and never shipped.
 - A local PSN account stands in for sign-in, and 31 add-on entitlements are reported as installed. Add-on outfits show in Customize Character with a DLC badge (kigurumi sets, polo shirts, accessories).
-- Online play with friends: one player presses Host a game on the launcher's Online tab and sends the invite code; the others paste it and join. Players show up in the same Open Course lobby, each with their own golfer and name. Games on your home network show up in a list, and the launcher opens the router port with UPnP.
+- Online play with friends: one player presses Host a game on the launcher's Online tab and sends the invite code; the others paste it and join. Players show up in the same Open Course lobby, each with their own golfer and name. Games on your home network show up in a list, and the launcher opens the router port with UPnP. A host can also list the game publicly, and Find public games shows what others have listed. A volunteer server can host without playing. A relay can carry a game for a host whose router cannot open a port, but no relay is deployed yet.
 - Trophies: all 31 have their real names and grades, a popup shows when one unlocks, and the Trophies tab lists them per save.
 - Render resolution changes while you play (tested on the island: 1080 to 1440 and back, with no restart).
 
@@ -31,7 +31,9 @@ Known problems:
 - Course loads are slow. A repeat load of Eagle City took 40 to 60 seconds in one test (90 to 140 before); a course not loaded before takes longer, and some pipelines still recompile on every load.
 - Above 1800 lines of render height, the course flyover drops below 60 FPS (34 to 49 FPS measured at 2160).
 - Add-on courses, clubs, balls, carts and caddies are not checked yet.
-- Online play is tested with two copies of the game on one PC, joined by invite code through the router, including with 80 ms of added lag. Play between two homes and a full round together are not tested yet. Reports are welcome.
+- Online play is tested with two copies of the game on one PC, joined by invite code through the router, including with 80 ms of added lag. The public list was tested against the real Nostr relays. The volunteer server was tested with two copies reaching the first tee, and the relay on a local copy of the Worker. Not tested yet: play between two homes, a relay on Cloudflare, a full round together, and the launcher's new Online tab controls by hand. Reports are welcome.
+- There is no public relay. The Worker in `relay/` has to be deployed by someone to Cloudflare's free plan (`relay/README.md`), which carries about 7 to 19 player-hours a day in all.
+- A black flash on impact in rain (issue 6) is still open.
 
 Progress is measured by these steps: prepared image, boot, guest rendering, real menu, first playable hole, representative playthrough. The first five are reached.
 
@@ -42,7 +44,7 @@ Progress is measured by these steps: prepared image, boot, guest rendering, real
 - Restored limited-event gear, based on evidence of the original event, redemption and shop behavior.
 - Higher frame rates and resolutions on PC.
 
-The entitlement unlock works for add-on outfits, which show in Customize Character with a DLC badge; add-on courses, clubs, balls, carts and caddies are not checked yet. Online play works in part: the host's PC runs the server and relays the game's traffic, so players meet in the same Open Course lobby; a full round together is not tested yet. Event gear is not implemented.
+The entitlement unlock works for add-on outfits, which show in Customize Character with a DLC badge; add-on courses, clubs, balls, carts and caddies are not checked yet. Online play works in part: the host's PC (or a volunteer server) runs the server and relays the game's traffic, so players meet in the same Open Course lobby; a full round together is not tested yet. Event gear is not implemented.
 
 ## What you need
 
@@ -80,7 +82,7 @@ The launcher also has:
 - Saves: several saves, each with its own golfer and progress. Make a new one, copy, rename, back up to `data\backups`, or move one to the Recycle Bin.
 - HD textures: tick "Collect textures while playing", play a while, then build an upscaled pack with Real-ESRGAN (2x or 4x, bundled) and turn it on. The pack is made from your own copy and stays on your PC.
 - Trophies: every trophy of the selected save, with its grade and the time it was earned.
-- Online: press Host a game, then Copy, and send the invite code (four groups of four letters and digits) to your friends. They paste it into Join (on the same home network, Find games on my network lists the host instead). Everyone presses Play, then picks Online > Open Course in the game. All game traffic passes through the host's PC, so only the host needs an open port: "Open the port on my router" asks the router with UPnP or NAT-PMP. If the router refuses, forward TCP port 48765 to the host's PC by hand, or have everyone join one VPN such as Tailscale. Step by step, with fixes for connection problems: [docs/multiplayer.md](docs/multiplayer.md). With Online set to Off the game signs in to a private server that only this PC can reach, so the online modes work for solo play and nothing goes over the network.
+- Online: press Host a game, then Copy, and send the invite code (four groups of four letters and digits) to your friends. They paste it into Join (on the same home network, Find games on my network lists the host instead). Everyone presses Play, then picks Online > Open Course in the game. All game traffic passes through the host's PC, so only the host needs an open port: "Open the port on my router" asks the router with UPnP or NAT-PMP. If the router refuses, forward TCP port 48765 to the host's PC by hand, or have everyone join one VPN such as Tailscale. Step by step, with fixes for connection problems: [docs/multiplayer.md](docs/multiplayer.md). To be found by strangers, tick "List my game publicly when I host" (off by default; the list shows your invite code and so your internet address), and press Find public games to see others' games. If the router cannot open the port, a relay can carry the game: paste a relay address into the Relay box (there is no public relay yet; see [relay/README.md](relay/README.md)). A volunteer server can host without anyone playing on it: see [docs/multiplayer.md](docs/multiplayer.md). With Online set to Off the game signs in to a private server that only this PC can reach, so the online modes work for solo play and nothing goes over the network.
 
 ![The launcher's Online tab](https://github.com/finalpantasy/everybodys-golf-ps4-pc-port/releases/download/v0.1.3/online-tab.png)
 
