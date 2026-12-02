@@ -5,6 +5,7 @@ A work-in-progress native Windows x86-64 port of Everybody's Golf for PS4 (CUSA0
 The port runs the game's original x86-64 code directly on Windows. The PS4 system libraries it calls are reimplemented in a runtime, and GPU commands are meant to be drawn with Vulkan. The runtime is a fork of [resogun-recomp](https://github.com/rcostanza/resogun-recomp). It lives in `external/resogun-recomp` as a git submodule, on the `everybodys-golf` branch of [finalpantasy/resogun-recomp](https://github.com/finalpantasy/resogun-recomp).
 
 **No game files are included in this repository.**
+**[Download the latest Windows x64 release](https://github.com/finalpantasy/everybodys-golf-ps4-pc-port/releases/latest)** (`everybodys-golf-pc-<version>-windows-x64.zip`). Bring your own CUSA04687 base-game dump and update 1.17; DLC is optional. Start `EverybodysGolf.exe`, set up the game files, then press Play. See [full installation steps](#download-and-install-windows).
 
 ## Current status
 
