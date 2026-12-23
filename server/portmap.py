@@ -314,7 +314,10 @@ def public_ip_from_web(timeout: float = 4) -> str:
 # ---- the whole job --------------------------------------------------------------------------------
 
 class PortOpener:
-    """Opens `port` in the background, keeps the lease renewed and removes it on close()."""
+    """Opens `port` in the background, keeps the lease renewed and removes it on close().
+
+    start()'s on_done(self) runs when the port is done, and again when a renewal finds that the
+    router's outside address changed."""
 
     def __init__(self, port: int, *, web_lookup: bool = True, gateway: str | None = None):
         self.port = port
@@ -324,6 +327,7 @@ class PortOpener:
         self.public_ip = ""
         self.done = threading.Event()
         self.stopping = threading.Event()
+        self.renewing = threading.Lock()  # close() waits for a renewal, which would reopen the port
         self.local_ip: str | None = None
         self.thread = threading.Thread(target=self.run, name="portmap", daemon=True)
 
@@ -348,24 +352,39 @@ class PortOpener:
                             "Use a VPN such as Tailscale, or open the port on the outer router too.")
         return mapping
 
+    def use(self, mapping: Mapping):
+        public_ip = mapping.external_ip
+        if not is_public(public_ip):
+            public_ip = public_ip_from_web() if self.web_lookup else ""
+        self.mapping, self.public_ip = mapping, public_ip
+
     def run(self):
-        self.mapping = self.open_once()
-        if is_public(self.mapping.external_ip):
-            self.public_ip = self.mapping.external_ip
-        elif self.web_lookup:
-            self.public_ip = public_ip_from_web()
+        self.use(self.open_once())
         self.done.set()
         if self.on_done:
             self.on_done(self)
-        # Renew at one third of the lease, so two attempts fit before it expires.
-        while self.mapping.method and self.mapping.lifetime and not self.stopping.wait(self.mapping.lifetime / RENEW_DIVISOR):
-            renewed = self.open_once()
-            if renewed.method:
+        # Renew at one third of the lease, so two attempts fit before it expires. A permanent lease
+        # (lifetime 0) is asked for again as often, to notice a new outside address.
+        while self.mapping.method and not self.stopping.wait((self.mapping.lifetime or LEASE_SECONDS) / RENEW_DIVISOR):
+            with self.renewing:
+                if self.stopping.is_set():
+                    return
+                renewed = self.open_once()
+            if not renewed.method:
+                continue
+            if not renewed.external_ip:  # the router did not say this time
+                renewed.external_ip, renewed.note = self.mapping.external_ip, self.mapping.note
+            if renewed.external_ip == self.mapping.external_ip:
                 self.mapping = renewed
+                continue
+            self.use(renewed)
+            if self.on_done:
+                self.on_done(self)
 
     def close(self):
         self.stopping.set()
-        mapping = self.mapping
+        with self.renewing:
+            mapping = self.mapping
         if mapping.method == "upnp":
             upnp_unmap(mapping, self.port)
         elif mapping.method == "nat-pmp" and self.gateway_for_close():

@@ -47,12 +47,13 @@ CHANNEL_MASK = 0x0f
 # round trip, 16 capped a 50 ms internet link below the hub's ~450 packets a second.
 PACKETS_PER_EXCHANGE = 64
 MAX_PACKET_BYTES = (1 << 16) - 1
-# One exchange carries at most MAX_EXCHANGE_BYTES of payload each way; an inbox holds several
-# exchanges' worth, so a full upload is not refused while the recipient still has unread packets
-# (each refusal costs a round trip).
+# One exchange carries at most MAX_EXCHANGE_BYTES of payload each way. An inbox holds what a player
+# misses while their game is frozen (compiling graphics, say): once it is full, the sender's next
+# upload is refused, and the runtime sends nothing to anyone else until that upload is accepted.
+# With three players the hub's ~450 packets a second fill 4096 in about 18 seconds.
 MAX_EXCHANGE_BYTES = 65536
-MAX_INBOX_BYTES = 4 * MAX_EXCHANGE_BYTES
-MAX_INBOX_PACKETS = 4 * PACKETS_PER_EXCHANGE
+MAX_INBOX_BYTES = 16 * MAX_EXCHANGE_BYTES
+MAX_INBOX_PACKETS = 64 * PACKETS_PER_EXCHANGE
 PEER_REQUEST_MAX = PEER_REQUEST.size + PACKETS_PER_EXCHANGE * ROOM_OUTBOUND.size + MAX_EXCHANGE_BYTES
 
 

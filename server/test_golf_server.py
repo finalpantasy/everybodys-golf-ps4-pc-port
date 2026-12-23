@@ -14,7 +14,8 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from golf_server import DISCOVERY_PATH, LOOPBACK, MAX_DISCOVERY_BYTES, GolfServer
+from golf_server import DISCOVERY_PATH, LOOPBACK, MAX_DISCOVERY_BYTES, GolfServer, running_clock
+import lobby_registry
 from make_discovery_fixture import discovery_document
 
 USER_AGENT = "PS4Application nolib/0.0 (U-UP9000-CUSA04687_00-EVERYBODYSGOLF07/2017022700/1170)"
@@ -385,7 +386,10 @@ class GolfServerTests(unittest.TestCase):
         _, tx, _ = self.lobby_exchange(client, 1, 7, name=b"Sender")
         peer, rx, _ = self.lobby_exchange(client, 1, 7, name=b"Peer")
         batch = [(peer, 25000, 25001, bytes(4096))] * 16  # one exchange's worth: 64 KB
-        for sequence in range(1, 5):  # the inbox holds four exchanges
+        limit = patch.object(lobby_registry, "MAX_INBOX_BYTES", 4 * lobby_registry.MAX_EXCHANGE_BYTES)
+        limit.start()
+        self.addCleanup(limit.stop)
+        for sequence in range(1, 5):  # this inbox holds four exchanges
             self.lobby_packets(client, 7, tx, sequence=sequence, packets=batch)
         self.lobby_packets(client, 7, tx, sequence=5, packets=[batch[0]], expected=429)
         _, received = self.lobby_packets(client, 7, rx)
@@ -407,9 +411,12 @@ class GolfServerTests(unittest.TestCase):
         over_budget = [(peer, 25000, 25001, data), (peer, 25002, 25003, b"XX")]
         self.lobby_packets(client, 7, tx, sequence=1, packets=over_budget, expected=400)
         packets = [(peer, 25000, 25001, data), (peer, 25002, 25003, b"X")]
+        limit = patch.object(lobby_registry, "MAX_INBOX_BYTES", 4 * lobby_registry.MAX_EXCHANGE_BYTES)
+        limit.start()
+        self.addCleanup(limit.stop)
         self.assertEqual(self.lobby_packets(client, 7, tx, sequence=1, packets=packets), (1, []))
         self.assertEqual(self.lobby_packets(client, 7, tx, sequence=1, packets=packets), (1, []))
-        for sequence in range(2, 5):  # the inbox holds four full exchanges
+        for sequence in range(2, 5):  # this inbox holds four full exchanges
             self.assertEqual(self.lobby_packets(client, 7, tx, sequence=sequence, packets=packets), (sequence, []))
         self.lobby_packets(client, 7, tx, sequence=5, packets=[packets[1]], expected=429)
         self.assertEqual(self.lobby_packets(client, 7, rx),
@@ -968,6 +975,20 @@ class GolfServerTests(unittest.TestCase):
             "00800100 0000020001000000 005003002026111723184200 10800100"
         ))
 
+    def test_server_time_moves_on_with_the_server(self):
+        # The game sets its clock from each reply, so a reply that stays put sets the clock back.
+        now = [1000.0]
+        client = self.start(server_time=SERVER_TIME, clock=lambda: now[0])
+        now[0] += 125.9
+        client.request("POST", SERVER_TIME_PATH, body=SERVER_TIME_REQUEST, headers=SERVER_TIME_HEADERS)
+        self.assertEqual(client.getresponse().read()[16:24], bytes.fromhex("2026111723204700"))
+
+    def test_server_time_stays_on_its_day(self):
+        self.assertEqual(running_clock(datetime(2018, 9, 14, 12), 3600), datetime(2018, 9, 14, 13))
+        # 23:18:42 has 41 minutes 18 seconds left in the day: one second more wraps to the start.
+        self.assertEqual(running_clock(SERVER_TIME, 41 * 60 + 18), SERVER_TIME)
+        self.assertEqual(running_clock(SERVER_TIME, 41 * 60 + 17), datetime(2026, 11, 17, 23, 59, 59))
+
     def test_server_time_route_requires_opt_in(self):
         client = self.start()
         client.request("POST", SERVER_TIME_PATH, body=SERVER_TIME_REQUEST, headers=SERVER_TIME_HEADERS)
@@ -1410,8 +1431,10 @@ class GolfServerTests(unittest.TestCase):
 
         def list_row(rank, name, primary, secondary):
             stats = pack("<2Hq2Hq", 0x4500, 3, primary, 0x4501, 3, secondary)
+            # The game rejects a tournament row without the country code, 0x0040 (0xb85811).
             return (bytes.fromhex("50420100") + pack("<2HI", 0x4270, 2, rank) + stats
-                    + string_record(0x0020, name) + string_record(0x0084, LOGIN_ACCOUNT) + bytes.fromhex("60420100"))
+                    + string_record(0x0020, name) + string_record(0x0084, LOGIN_ACCOUNT)
+                    + string_record(0x0040, b"us") + bytes.fromhex("60420100"))
 
         # Each online name keeps its own best score, so the three submitted names rank as three rows.
         expected_list = (prefix + bytes.fromhex("0042020003000000 1042020001000000")
@@ -1445,11 +1468,12 @@ class GolfServerTests(unittest.TestCase):
             request(restarted, "POST", score_list, 200, expected_list, list_request)
             request(restarted, "GET", download, 200, b'[{"num":"1","score":"-3"}]')
             request(restarted, "POST", target, 200, ack, registration(-3, 52, player=b"Zed"))
-            tied_score = pack("<2Hq2Hq", 0x4500, 3, -3, 0x4501, 3, 52)
-            request(restarted, "POST", NATIONAL_OWN_SCORE_PATH, 200, expected_own.replace(best, tied_score),
-                    own_request)
+            # Equal strokes: the higher second score (Golfer's 91) ranks first.
+            second_place = pack("<2HI", 0x4270, 2, 2) + pack("<2Hq2Hq", 0x4500, 3, -3, 0x4501, 3, 52)
+            request(restarted, "POST", NATIONAL_OWN_SCORE_PATH, 200,
+                    expected_own.replace(rank + best, second_place), own_request)
             for start, size, rows in (
-                (2, 2, (list_row(1, b"Zed", -3, 52), list_row(3, b"G", -2, 42))),
+                (2, 2, (list_row(2, b"Zed", -3, 52), list_row(3, b"G", -2, 42))),
                 (4, 2, (list_row(4, b"ABCDEFGHIJKLMNOP", 8, 123),)),
                 (5, 2, ()),
             ):

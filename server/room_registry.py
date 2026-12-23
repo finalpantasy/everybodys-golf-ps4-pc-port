@@ -7,6 +7,7 @@ from hashlib import sha256
 from http import HTTPStatus
 from itertools import islice
 from operator import eq, ge, gt, le, lt, ne
+from secrets import randbelow
 from struct import Struct
 from typing import TYPE_CHECKING
 
@@ -159,7 +160,9 @@ class RoomRegistry:
     def __init__(self, world: int):
         self.world = world
         self.rooms: dict[int, Room] = {}
-        self.next_id = 1
+        # A random start: the runtime seeds an online room's wind from its id (GOLF_ROOM_WIND), so
+        # ids counted from 1 again after a restart would bring the same winds back.
+        self.next_id = 1 + randbelow(1 << 48)
 
     def leave(self, roster: dict[bytes, Member], token: bytes):
         member = roster[token]

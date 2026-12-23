@@ -842,8 +842,9 @@ for the player name, `0x0084` for the account, `0x0040` with three
 copied bytes, `0x4290`, and `0x4260` (`0xb6f1ce–0xb6f2fb`).
 `0x4972` closes the group and `0x8010` closes the reply
 (`0xb6f303–0xb6f336`, `0xb6f548–0xb6f59f`, `0xb762b6–0xb762cb`).
-The live field values for `0x4941`, `0x0040`, and `0x4290` remain
-unknown. Guest acceptance of a populated top-player reply is NOT_RUN.
+`0x0040` is the player's two-letter country code: the tournament table
+compares it with `"jp"` (`0xc2aa23–0xc2aaf7`, literal `0x120ffc0`). The
+live field values for `0x4941` and `0x4290` remain unknown. Guest acceptance of a populated top-player reply is NOT_RUN.
 
 Daily score distribution uses `gameapi_getscoredistribution` from
 context `+0x5da68` (`0xb54d29`). After the same title, language,
@@ -1359,7 +1360,7 @@ score for the configured server date and tournament ID.
 | Readback | Local wire format and guest evidence |
 |---|---|
 | Own score | An 84-byte reply with count `0x4200`, one `0x4230` row, `0x42d1/2/2`, rank `0x4270`, both score words and `0x4240`. The fixture uses `2` to clear the two entry-status bits in the parser (`0xb73200–0xb73256`, `0xb77575–0xb776a8`). |
-| Score list | A one-row inline page with `0x4250`, rank, both score words, player name `0x0020`, synthetic account `0x0084` and `0x4260` (`0xb854f0–0xb85576`, `0xb85785–0xb8585c`, `0xb85c40–0xb85c4b`). Pages after the first rank use the empty reply. |
+| Score list | A one-row inline page with `0x4250`, rank, both score words, player name `0x0020`, synthetic account `0x0084`, country code `0x0040` and `0x4260` (`0xb854f0–0xb85576`, `0xb85785–0xb8585c`, `0xb85c40–0xb85c4b`). This list fails without `0x0040` (`0xb85811`); the other score lists can leave it out. Equal strokes rank by the higher second score, as in the game's upload check (`0xa62ad6–0xa62af0`). Pages after the first rank use the empty reply. |
 | Distribution | The GET returns one `num`/`score` pair as quoted decimal values. The parser recognizes the keys at `0x120b29f` and `0x120b2ad` and scans both values as signed decimal words (`0xb6e3c2–0xb6e4e2`). |
 
 Loopback tests verify both request-size bounds, invalid accounts and tournament
@@ -2373,7 +2374,8 @@ Each exchange carries up to 16 frames and 65,536 total payload bytes.
 A frame contains 1–65,535 payload bytes.
 Lobby exchanges cap at 65,700 request bytes and 65,804 response bytes.
 Virtual port pairs are `25000↔25001` and `25002↔25003`. Each member
-inbox holds up to 64 frames and 65,536 payload bytes.
+inbox holds up to 4,096 frames and 1,048,576 payload bytes, enough for
+about 18 seconds in which that player's game reads nothing (three players).
 
 The first upload sequence is 1. Retrying the last accepted upload
 with the same frame bytes does not redeliver it. The cumulative inbox

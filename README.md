@@ -29,12 +29,11 @@ What works:
 
 Known problems:
 
-- Course loads are slow. A repeat load of Eagle City took 40 to 60 seconds in one test (90 to 140 before); a course not loaded before takes longer, and some pipelines still recompile on every load.
+- Course loads are slow. A repeat load of Eagle City took 40 to 60 seconds in one test (90 to 140 before); a course not loaded before takes longer.
 - Above 1800 lines of render height, the course flyover drops below 60 FPS (34 to 49 FPS measured at 2160).
 - Add-on courses, clubs, balls, carts and caddies are not checked yet.
-- Online play is tested with two copies of the game on one PC, joined by invite code through the router, including with 80 ms of added lag. The public list was tested against the real Nostr relays. The volunteer server was tested with two copies reaching the first tee, and the relay on a local copy of the Worker. Not tested yet: play between two homes, a relay on Cloudflare, a full round together, and the launcher's new Online tab controls by hand. Reports are welcome.
+- Online play is tested with two PCs playing 9 holes together over Tailscale, and with two copies of the game on one PC, joined by invite code through the router, including with 80 ms of added lag. The public list was tested against the real Nostr relays. The volunteer server was tested with two copies reaching the first tee, and the relay on a local copy of the Worker. Not tested yet: play between two homes, a relay on Cloudflare, and the launcher's new Online tab controls by hand. Reports are welcome.
 - There is no public relay. The Worker in `relay/` has to be deployed by someone to Cloudflare's free plan (`relay/README.md`), which carries about 7 to 19 player-hours a day in all.
-- A black flash on impact in rain (issue 6) is still open.
 
 Progress is measured by these steps: prepared image, boot, guest rendering, real menu, first playable hole, representative playthrough. The first five are reached.
 
@@ -45,7 +44,7 @@ Progress is measured by these steps: prepared image, boot, guest rendering, real
 - Restored limited-event gear, based on evidence of the original event, redemption and shop behavior.
 - Higher frame rates and resolutions on PC.
 
-The entitlement unlock works for add-on outfits, which show in Customize Character with a DLC badge; add-on courses, clubs, balls, carts and caddies are not checked yet. Online play works in part: the host's PC (or a volunteer server) runs the server and relays the game's traffic, so players meet in the same Open Course lobby; a full round together is not tested yet. Event gear is not implemented.
+The entitlement unlock works for add-on outfits, which show in Customize Character with a DLC badge; add-on courses, clubs, balls, carts and caddies are not checked yet. Online play works in part: the host's PC (or a volunteer server) runs the server and relays the game's traffic, so players meet in the same Open Course lobby and can play a round together; it has been tested with two players. Event gear is not implemented.
 
 ## What you need
 
@@ -61,7 +60,7 @@ Packages, keys, licenses and game data stay out of the repository. See `.gitigno
 
 1. Unpack the whole zip into a folder of its own. Any folder you can write to works; no admin rights are needed.
 2. Start `EverybodysGolf.exe`. The first time, it opens on Game files. Choose your base game folder, the 1.17 update folder (leave it empty if your dump already has the update) and any DLC folders, then press Set up game files. It takes a few seconds and only reads your dump.
-3. Press Play.
+3. Press Play. Before the first start the game prepares its shaders from your own game files, behind a progress bar. This takes some minutes, once, and again after a graphics driver update. Esc or Circle (B) starts the game at once and leaves the rest for the next start.
 
 ![The launcher's Play tab](https://github.com/finalpantasy/everybodys-golf-ps4-pc-port/releases/download/v0.1.0/03-play.png)
 

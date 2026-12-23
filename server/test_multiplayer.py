@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import golf_server
 import host
+import lobby_registry
 from golf_server import GolfServer, ScoreStore
 from test_golf_server import (
     BOARD_PATH, LOCAL_LOBBY_HEADERS, LOCAL_LOBBY_PATH, LOGIN_REQUEST, LOGIN_TARGET, OWN_SCORE_PATH,
@@ -64,6 +65,46 @@ class BindTests(unittest.TestCase):
                 self.assertEqual(factory.call_args.kwargs["bind"], expected)
 
 
+class FrozenPlayerTests(unittest.TestCase):
+    def test_a_frozen_player_does_not_hold_up_the_others(self):
+        """The hub sends 225 packets a second to each of two players. One stops reading for 15 s while
+        its network thread keeps polling, and must then get every packet once and in order."""
+        registry, tokens, ids = lobby_registry.LobbyRegistry(), {}, {}
+        for name in ("Hub", "Reader", "Frozen"):
+            _, body = registry.exchange(lobby_registry.LOBBY_REQUEST.pack(
+                lobby_registry.JOIN, 1, 0, lobby_registry.token_bytes(16), name.encode()))
+            ids[name], _, _, tokens[name] = lobby_registry.ROSTER_HEADER.unpack_from(body)
+
+        def exchange(name, ack=0, sequence=0, packets=()):
+            """(status, the inbox sequence numbers returned)"""
+            body = lobby_registry.PEER_REQUEST.pack(1, 0, len(packets), tokens[name], sequence, ack)
+            body += b"".join(lobby_registry.PEER_OUTBOUND.pack(ids[to], 25000, 25001, len(data)) + data
+                             for to, data in packets)
+            status, reply = registry.exchange_packets(body)
+            received, offset = [], lobby_registry.PEER_RESPONSE.size
+            while offset < len(reply):
+                number, _, _, _, size = lobby_registry.PEER_INBOUND.unpack_from(reply, offset)
+                received.append(number)
+                offset += lobby_registry.PEER_INBOUND.size + size
+            return int(status), received
+
+        sent = read = 0
+        for tick in range(15 * 9):  # 25 packets to each player, nine times a second
+            for to in ("Reader", "Frozen"):
+                sent += 1
+                self.assertEqual(exchange("Hub", sequence=sent, packets=[(to, bytes(100))] * 25)[0], 200, tick)
+            status, received = exchange("Reader", ack=read)
+            self.assertEqual((status, received), (200, list(range(read + 1, read + 26))))
+            read = received[-1]
+            self.assertEqual(exchange("Frozen")[1][0], 1)
+        ack, total = 0, 15 * 9 * 25
+        while ack < total:
+            status, received = exchange("Frozen", ack=ack)
+            self.assertEqual((status, received), (200, list(range(ack + 1, min(ack + 64, total) + 1))))
+            ack = received[-1]
+        self.assertEqual(exchange("Frozen", ack=ack), (200, []))
+
+
 class ScoreStoreTests(unittest.TestCase):
     def test_two_players_rank_and_keep_their_own_rows(self):
         with TemporaryDirectory() as directory:
@@ -81,6 +122,24 @@ class ScoreStoreTests(unittest.TestCase):
             self.assertIsNone(store.read_ranked(GROUP, b"Nobody"))
             store.write((GROUP, b"Golfer", 0, 19))
             self.assertEqual(store.top(GROUP, 5)[0], (b"Golfer", 0, 19))
+
+    def test_equal_strokes_rank_by_the_higher_second_score(self):
+        """The game sorts its own lists this way (0xb92eff-0xb92f18), so every rank must agree."""
+        with TemporaryDirectory() as directory:
+            store = ScoreStore(Path(directory) / "scores.sqlite")
+            rows = [(b"Bob", -1, 60), (b"Alice", -1, 20), (b"Zoe", -1, 20), (b"Carol", 0, 90)]
+            for row in reversed(rows):
+                store.write((GROUP, *row))
+            ranks = [1, 2, 2, 4]
+            self.assertEqual(store.top(GROUP, 5), rows)
+            self.assertEqual(store.ranked_page(GROUP, 1, 5), list(zip(rows, ranks)))
+            self.assertEqual([store.read_ranked(GROUP, row[0]) for row in rows], list(zip(rows, ranks)))
+            self.assertEqual(golf_server.GolfHandler.ranked_list_reply(rows),
+                             golf_server.recorded_score_list_reply(list(zip(rows, ranks))))
+            store.write((GROUP, b"Bob", -1, 40))  # same strokes, lower second score: ignored
+            self.assertEqual(store.read(GROUP, b"Bob"), (b"Bob", -1, 60))
+            store.write((GROUP, b"Alice", -1, 70))
+            self.assertEqual(store.read_ranked(GROUP, b"Alice"), ((b"Alice", -1, 70), 1))
 
     def test_long_drive_ranks_the_longest_first(self):
         drive = REGISTER_GROUPS[2]

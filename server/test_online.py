@@ -1,18 +1,20 @@
 """Hosting for friends: invite codes, the room key, kept-alive lobby connections, router port
 mapping (against fake routers on this PC) and LAN discovery."""
+import argparse
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import socket
 import struct
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 import unittest
 from unittest.mock import patch
 
 import golf_server
 from golf_server import GolfHandler, GolfServer
 from lobby_registry import LOBBY_PATH, LOBBY_REQUEST
+import hosting
 import invite
 import online
 import time
@@ -143,6 +145,7 @@ class FakeRouter(BaseHTTPRequestHandler):
     mappings: dict = {}
     leases: list = []
     permanent_only = True
+    external_ip = "203.0.113.50"
 
     def log_message(self, *args):
         pass
@@ -171,7 +174,7 @@ class FakeRouter(BaseHTTPRequestHandler):
             else:
                 FakeRouter.mappings[fields["NewExternalPort"]] = fields["NewInternalClient"]
         elif action == "GetExternalIPAddress":
-            reply = "<NewExternalIPAddress>203.0.113.50</NewExternalIPAddress>"
+            reply = f"<NewExternalIPAddress>{FakeRouter.external_ip}</NewExternalIPAddress>"
         elif action == "DeletePortMapping":
             FakeRouter.mappings.pop(fields["NewExternalPort"], None)
         body = (f'<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
@@ -191,6 +194,7 @@ class PortMappingTests(unittest.TestCase):
         self.addCleanup(router.server_close)
         self.addCleanup(router.shutdown)
         FakeRouter.mappings, FakeRouter.leases, FakeRouter.permanent_only = {}, [], permanent_only
+        FakeRouter.external_ip = "203.0.113.50"
         return f"http://127.0.0.1:{router.server_port}/desc.xml"
 
     def test_upnp_requests_a_finite_lease(self):
@@ -220,6 +224,66 @@ class PortMappingTests(unittest.TestCase):
             self.assertEqual(FakeRouter.mappings, {"48765": "192.168.1.20"})
             opener.close()
         self.assertEqual(FakeRouter.mappings, {})
+
+    def test_closing_during_a_renewal_leaves_no_port_open(self):
+        location, renewing = self.router(True), Event()
+        upnp_map = portmap.upnp_map
+
+        def slow_map(*args):
+            if opener.done.is_set():
+                renewing.set()
+                time.sleep(0.3)  # close() runs while this renewal is about to map the port again
+            return upnp_map(*args)
+
+        opener = portmap.PortOpener(48765, web_lookup=False, gateway="127.0.0.1")
+        with patch.object(portmap, "LEASE_SECONDS", 3), patch.object(portmap, "RENEW_DIVISOR", 30), \
+                patch.object(portmap, "ssdp_locations", return_value=[location]), \
+                patch.object(portmap, "local_address", return_value="192.168.1.20"), \
+                patch.object(portmap, "upnp_map", slow_map), patch("sys.stderr"):
+            opener.start()
+            self.assertTrue(renewing.wait(5))
+            opener.close()
+            opener.thread.join(5)
+        self.assertEqual(FakeRouter.mappings, {})
+
+    def test_a_new_router_address_reaches_the_invite_code(self):
+        def address(code):
+            return invite.decode(code)[0]
+
+        for permanent in (False, True):
+            with self.subTest(permanent=permanent), TemporaryDirectory() as directory:
+                location = self.router(permanent)
+                FakeRouter.external_ip = "8.8.4.4"
+                host = online.OnlineHost(Path(directory), 48765, "1234abc", "Tester", web_lookup=False, discovery=False)
+
+                def listed():
+                    lines = (Path(directory) / "online.txt").read_text(encoding="utf-8").splitlines()
+                    return [line.split("=")[1].split()[0] for line in lines if line.startswith("internet=")]
+
+                def wait_for(condition):
+                    deadline = time.time() + 5
+                    while not condition() and time.time() < deadline:
+                        time.sleep(0.02)
+                    self.assertTrue(condition(), listed())
+
+                with patch.object(portmap, "LEASE_SECONDS", 3), patch.object(portmap, "RENEW_DIVISOR", 30), \
+                        patch.object(portmap, "ssdp_locations", return_value=[location]), \
+                        patch.object(portmap, "local_address", return_value="192.168.1.20"), \
+                        patch.object(host, "write_status", wraps=host.write_status) as writes, \
+                        patch("sys.stdout"), patch("sys.stderr"):
+                    self.addCleanup(host.close)
+                    host.start()
+                    wait_for(lambda: listed() == ["8.8.4.4"])
+                    written, renewals = writes.call_count, len(FakeRouter.leases)
+                    FakeRouter.external_ip = ""  # the router does not say: keep the address
+                    wait_for(lambda: len(FakeRouter.leases) >= renewals + 4)
+                    self.assertEqual((host.opener.public_ip, writes.call_count), ("8.8.4.4", written))
+                    FakeRouter.external_ip = "8.8.8.8"
+                    wait_for(lambda: listed() == ["8.8.8.8"])
+                    extras = hosting.Extras.__new__(hosting.Extras)
+                    extras.args, extras.host, extras.relay = argparse.Namespace(public_address=None), host, None
+                    self.assertEqual(address(extras.reachable_code()[0]), "8.8.8.8")  # the public listing's code
+                    host.close()
 
     def test_upnp_maps_falls_back_to_a_permanent_lease_and_unmaps(self):
         FakeRouter.permanent_only = True

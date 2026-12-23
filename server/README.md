@@ -38,7 +38,9 @@ one address and only the host may need an open port. In the background
 the host asks the router for TCP port mapping (`portmap.py`: UPnP IGD,
 then NAT-PMP, then PCP; `--no-port-mapping` skips it). It takes the
 public address from the router, or else from one HTTPS what-is-my-IP
-request (`--no-web-lookup` skips it). It writes `<state>/online.txt`:
+request (`--no-web-lookup` skips it). It renews the mapping about every
+20 minutes; when the router then reports a new outside address, the invite
+code and the public listing change to it. It writes `<state>/online.txt`:
 
 ```text
 port=48765
